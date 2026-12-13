@@ -1,5 +1,6 @@
 const path = require("path");
 const express = require("express");
+const visitController = require("./controllers/visitController");
 
 const app = express();
 
@@ -12,6 +13,15 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 app.get("/api/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
+
+// ClinicFlow REST API endpoints
+app.get("/api/queue", visitController.getQueue);
+app.post("/api/visits", visitController.createVisit);
+app.patch("/api/visits/:id/transition", visitController.transitionVisit);
+app.put("/api/config/strategy", visitController.switchStrategy);
+app.get("/api/audit", visitController.getAuditLogs);
+app.get("/api/metrics", visitController.getMetrics);
+app.post("/api/admin/reset", visitController.resetDemo);
 
 // Handle unknown API routes with structured JSON
 app.use("/api", (req, res) => {
@@ -26,7 +36,11 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: "Invalid JSON payload" });
   }
 
-  if (err.name === "DomainTransitionError" || err.name === "ValidationError") {
+  if (
+    err.name === "DomainTransitionError" ||
+    err.name === "DomainValidationError" ||
+    err.name === "ValidationError"
+  ) {
     return res.status(err.statusCode || 400).json({
       error: err.message || "Invalid domain operation",
     });
