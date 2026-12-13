@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicFlow — Outpatient Triage &amp; Queue Management</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M14 7h4v7h7v4h-7v7h-4v-7H7v-4h7z' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <!-- Top Navigation & Control Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect
+              x="2"
+              y="2"
+              width="20"
+              height="20"
+              rx="6"
+              fill="currentColor"
+              opacity="0.16"
+            />
+            <path
+              d="M10.5 6.5h3v4h4v3h-4v4h-3v-4h-4v-3h4v-4z"
+              fill="currentColor"
+            />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">ClinicFlow</h1>
+          <p class="brand-subtitle">
+            Outpatient Triage, Queue &amp; Billing Operations
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="strategy-control-group">
+          <label for="strategy-selector" class="control-label"
+            >Queue Strategy</label
+          >
+          <select
+            id="strategy-selector"
+            class="control-select"
+            aria-label="Active Queue Strategy"
+          >
+            <option value="SEVERITY" selected>
+              SEVERITY — Triage Priority First
+            </option>
+            <option value="FIFO">FIFO — First-In, First-Out</option>
+            <option value="FAST_TRACK">
+              FAST-TRACK — Quick-Care Prioritized
+            </option>
+          </select>
+          <span id="active-strategy-badge" class="strategy-pill">SEVERITY</span>
+        </div>
+
+        <button
+          type="button"
+          id="toggle-audit-btn"
+          class="btn btn-secondary"
+          aria-expanded="false"
+          aria-controls="audit-drawer"
+        >
+          <span>Audit Feed</span>
+          <span id="audit-count-badge" class="count-pill">3</span>
+        </button>
+
+        <button
+          type="button"
+          id="reset-demo-btn"
+          class="btn btn-danger-outline"
+        >
+          Reset Demo
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-Blocking Notification Banner for API Feedback -->
+    <div
+      id="global-toast"
+      class="toast-banner"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></div>
+
+    <!-- Main Content Shell -->
+    <main class="dashboard-shell">
+      <!-- Top KPI Summary Bar (Bound to GET /api/metrics -> { metrics }) -->
+      <section
+        id="kpi-bar"
+        class="kpi-grid"
+        aria-label="Clinic Key Performance Indicators"
+      >
+        <article class="kpi-card">
+          <span class="kpi-label">Total Visits</span>
+          <strong id="kpi-total-visits" class="kpi-value">15</strong>
+          <span class="kpi-meta">Current clinic session</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Waiting Room</span>
+          <strong id="kpi-waiting-count" class="kpi-value">9</strong>
+          <span class="kpi-meta">Scheduled, Checked-In &amp; Triaged</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">In Consultation</span>
+          <strong id="kpi-in-consultation" class="kpi-value">3</strong>
+          <span class="kpi-meta">Active exam rooms</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Completed</span>
+          <strong id="kpi-completed-count" class="kpi-value">2</strong>
+          <span class="kpi-meta">Discharged &amp; settled</span>
+        </article>
+
+        <article class="kpi-card kpi-card-alert">
+          <span class="kpi-label">Critical Cases</span>
+          <strong id="kpi-critical-count" class="kpi-value">2</strong>
+          <span class="kpi-meta">Severity 4–5 / Emergency</span>
+        </article>
+
+        <article class="kpi-card">
+          <span class="kpi-label">Avg Wait Time</span>
+          <strong id="kpi-avg-wait" class="kpi-value">15m</strong>
+          <span class="kpi-meta">Estimated queue ETA</span>
+        </article>
+
+        <article class="kpi-card kpi-card-revenue">
+          <span class="kpi-label">Session Revenue</span>
+          <strong id="kpi-total-revenue" class="kpi-value">3,480 EGP</strong>
+          <span class="kpi-meta">Net payable across visits</span>
+        </article>
+      </section>
+
+      <!-- Primary Two-Column Operations Grid -->
+      <div class="workspace-grid">
+        <!-- Left Column: New Patient Intake Form (POST /api/visits) -->
+        <aside class="intake-panel" aria-labelledby="intake-heading">
+          <div class="panel-header">
+            <h2 id="intake-heading" class="panel-title">New Patient Intake</h2>
+            <p class="panel-description">
+              Register walk-in, scheduled, or emergency arrivals.
+            </p>
+          </div>
+
+          <form id="intake-form" class="intake-form" novalidate>
+            <div class="form-group">
+              <label for="patient-name" class="form-label"
+                >Patient Full Name *</label
+              >
+              <input
+                type="text"
+                id="patient-name"
+                name="patientName"
+                class="form-input"
+                placeholder="e.g., Mariam Hassan"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="national-id" class="form-label">National ID *</label>
+              <input
+                type="text"
+                id="national-id"
+                name="nationalId"
+                class="form-input"
+                maxlength="14"
+                placeholder="e.g., 29805140102345"
+                required
+              />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="visit-type" class="form-label">Visit Type</label>
+                <select id="visit-type" name="visitType" class="form-input">
+                  <option value="WALK_IN">Walk-In (Checked In)</option>
+                  <option value="SCHEDULED">Scheduled Appointment</option>
+                  <option value="EMERGENCY">Emergency (Auto Sev-5)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="triage-severity" class="form-label"
+                  >Triage Severity</label
+                >
+                <select id="triage-severity" name="severity" class="form-input">
+                  <option value="1">Level 1 — Routine</option>
+                  <option value="2" selected>Level 2 — Low</option>
+                  <option value="3">Level 3 — Moderate</option>
+                  <option value="4">Level 4 — High</option>
+                  <option value="5">Level 5 — Critical</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="billing-tier" class="form-label"
+                  >Billing Tier</label
+                >
+                <select id="billing-tier" name="billingTier" class="form-input">
+                  <option value="CASH">Cash (100% Payable)</option>
+                  <option value="SYNDICATE">Syndicate (30% Discount)</option>
+                  <option value="INSURANCE">Insurance (20% Co-pay)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="doctor-select" class="form-label"
+                  >Assigned Doctor</label
+                >
+                <select id="doctor-select" name="doctorId" class="form-input">
+                  <option value="1">Dr. Nadia Mansour</option>
+                  <option value="2">Dr. Tarek Fouad</option>
+                  <option value="3">Dr. Hoda Salem</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="base-fee" class="form-label"
+                >Base Consultation Fee (EGP)</label
+              >
+              <input
+                type="number"
+                id="base-fee"
+                name="baseFee"
+                class="form-input"
+                min="0"
+                step="10"
+                value="400"
+              />
+            </div>
+
+            <div
+              id="intake-feedback"
+              class="form-feedback"
+              role="status"
+              aria-live="polite"
+            ></div>
+
+            <button
+              type="submit"
+              id="submit-intake-btn"
+              class="btn btn-primary btn-block"
+            >
+              Register Patient Visit
+            </button>
+          </form>
+
+          <!-- Distinct Visual Badge Legend Reference -->
+          <div class="legend-card" aria-label="Status and Severity Legend">
+            <h3 class="legend-title">Triage Severity Levels</h3>
+            <div class="legend-group">
+              <span class="badge badge-severity-1">SEV 1 · Routine</span>
+              <span class="badge badge-severity-2">SEV 2 · Low</span>
+              <span class="badge badge-severity-3">SEV 3 · Moderate</span>
+              <span class="badge badge-severity-4">SEV 4 · High</span>
+              <span class="badge badge-severity-5">SEV 5 · Critical</span>
+            </div>
+
+            <h3 class="legend-title">Visit Lifecycle States</h3>
+            <div class="legend-group">
+              <span class="badge badge-state-SCHEDULED">SCHEDULED</span>
+              <span class="badge badge-state-CHECKED_IN">CHECKED_IN</span>
+              <span class="badge badge-state-TRIAGED">TRIAGED</span>
+              <span class="badge badge-state-IN_CONSULTATION"
+                >IN_CONSULTATION</span
+              >
+              <span class="badge badge-state-COMPLETED">COMPLETED</span>
+              <span class="badge badge-state-CANCELLED">CANCELLED</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right Column: Waiting Room Cards & SVG Analytics -->
+        <section
+          id="queue-section"
+          class="queue-panel"
+          aria-labelledby="queue-heading"
+        >
+          <div class="panel-header panel-header-inline">
+            <div>
+              <h2 id="queue-heading" class="panel-title">
+                Waiting Room &amp; Active Visits
+              </h2>
+              <p class="panel-description">
+                Live prioritized cards ordered by active queue strategy.
+              </p>
+            </div>
+
+            <div
+              id="queue-filters"
+              class="filter-tabs"
+              role="tablist"
+              aria-label="Filter visits by status"
+            >
+              <button type="button" class="filter-tab active" data-filter="ALL">
+                All
+              </button>
+              <button type="button" class="filter-tab" data-filter="WAITING">
+                Waiting
+              </button>
+              <button
+                type="button"
+                class="filter-tab"
+                data-filter="IN_CONSULTATION"
+              >
+                In Consult
+              </button>
+              <button type="button" class="filter-tab" data-filter="COMPLETED">
+                Completed
+              </button>
+              <button type="button" class="filter-tab" data-filter="CANCELLED">
+                Cancelled
+              </button>
+            </div>
+          </div>
+
+          <!-- Color-Coded Waiting Room Cards Grid (GET /api/queue) -->
+          <div id="queue-cards-grid" class="cards-grid">
+            <!-- Card 1: Severity 5 · TRIAGED -->
+            <article
+              class="visit-card severity-5"
+              data-visit-id="1"
+              data-status="TRIAGED"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="queue-rank">#1</span>
+                  <span class="ticket-id">VISIT-1</span>
+                  <span class="visit-type-tag">EMERGENCY</span>
+                </div>
+                <span class="badge badge-severity-5">SEV 5 · Critical</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Kareem El-Sayed
+                  <span class="patient-nid">· NID 26804120104412</span>
+                </h3>
+                <p class="patient-eta">
+                  Est. Wait: 0 min · Net Payable: 100.00 EGP
+                </p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-TRIAGED">TRIAGED</span>
+                <span class="doctor-tag">Dr. Nadia Mansour</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  data-action="transition"
+                  data-visit-id="1"
+                  data-target-status="IN_CONSULTATION"
+                >
+                  Start Consult
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger-ghost"
+                  data-action="transition"
+                  data-visit-id="1"
+                  data-target-status="CANCELLED"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="1"
+                >
+                  Billing (INSURANCE)
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 2: Severity 4 · CHECKED_IN -->
+            <article
+              class="visit-card severity-4"
+              data-visit-id="2"
+              data-status="CHECKED_IN"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="queue-rank">#2</span>
+                  <span class="ticket-id">VISIT-2</span>
+                  <span class="visit-type-tag">WALK_IN</span>
+                </div>
+                <span class="badge badge-severity-4">SEV 4 · High</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Salma Abdel-Rahman
+                  <span class="patient-nid">· NID 29609220108831</span>
+                </h3>
+                <p class="patient-eta">
+                  Est. Wait: 15 min · Net Payable: 280.00 EGP
+                </p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-CHECKED_IN">CHECKED_IN</span>
+                <span class="doctor-tag">Dr. Tarek Fouad</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  data-action="transition"
+                  data-visit-id="2"
+                  data-target-status="TRIAGED"
+                >
+                  Triage
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger-ghost"
+                  data-action="transition"
+                  data-visit-id="2"
+                  data-target-status="CANCELLED"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="2"
+                >
+                  Billing (SYNDICATE)
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 3: Severity 3 · SCHEDULED -->
+            <article
+              class="visit-card severity-3"
+              data-visit-id="3"
+              data-status="SCHEDULED"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="queue-rank">#3</span>
+                  <span class="ticket-id">VISIT-3</span>
+                  <span class="visit-type-tag">SCHEDULED</span>
+                </div>
+                <span class="badge badge-severity-3">SEV 3 · Moderate</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Omar Mahmoud
+                  <span class="patient-nid">· NID 28503110105529</span>
+                </h3>
+                <p class="patient-eta">
+                  Est. Wait: 30 min · Net Payable: 400.00 EGP
+                </p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-SCHEDULED">SCHEDULED</span>
+                <span class="doctor-tag">Dr. Nadia Mansour</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  data-action="transition"
+                  data-visit-id="3"
+                  data-target-status="CHECKED_IN"
+                >
+                  Check In
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger-ghost"
+                  data-action="transition"
+                  data-visit-id="3"
+                  data-target-status="CANCELLED"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="3"
+                >
+                  Billing (CASH)
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 4: Severity 2 · IN_CONSULTATION -->
+            <article
+              class="visit-card severity-2"
+              data-visit-id="4"
+              data-status="IN_CONSULTATION"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="ticket-id">VISIT-4</span>
+                  <span class="visit-type-tag">WALK_IN</span>
+                </div>
+                <span class="badge badge-severity-2">SEV 2 · Low</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Nourhan Zaki
+                  <span class="patient-nid">· NID 30107180102219</span>
+                </h3>
+                <p class="patient-eta">
+                  In Exam Room · Net Payable: 280.00 EGP
+                </p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-IN_CONSULTATION"
+                  >IN_CONSULTATION</span
+                >
+                <span class="doctor-tag">Dr. Tarek Fouad</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  data-action="transition"
+                  data-visit-id="4"
+                  data-target-status="COMPLETED"
+                >
+                  Complete Visit
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="4"
+                >
+                  Billing (SYNDICATE)
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 5: Severity 1 · COMPLETED -->
+            <article
+              class="visit-card severity-1"
+              data-visit-id="5"
+              data-status="COMPLETED"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="ticket-id">VISIT-5</span>
+                  <span class="visit-type-tag">SCHEDULED</span>
+                </div>
+                <span class="badge badge-severity-1">SEV 1 · Routine</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Youssef Adel
+                  <span class="patient-nid">· NID 29411050107740</span>
+                </h3>
+                <p class="patient-eta">Discharged · Paid: 400.00 EGP</p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-COMPLETED">COMPLETED</span>
+                <span class="doctor-tag">Dr. Hoda Salem</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="5"
+                >
+                  View Receipt (CASH)
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 6: Severity 1 · CANCELLED -->
+            <article
+              class="visit-card severity-1"
+              data-visit-id="6"
+              data-status="CANCELLED"
+            >
+              <div class="card-top">
+                <div class="ticket-group">
+                  <span class="ticket-id">VISIT-6</span>
+                  <span class="visit-type-tag">WALK_IN</span>
+                </div>
+                <span class="badge badge-severity-1">SEV 1 · Routine</span>
+              </div>
+              <div class="card-body">
+                <h3 class="patient-name">
+                  Heba Mostafa
+                  <span class="patient-nid">· NID 29902140103382</span>
+                </h3>
+                <p class="patient-eta">Visit cancelled prior to consultation</p>
+              </div>
+              <div class="card-meta">
+                <span class="badge badge-state-CANCELLED">CANCELLED</span>
+                <span class="doctor-tag">Dr. Hoda Salem</span>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-action="billing"
+                  data-visit-id="6"
+                >
+                  Billing Summary
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <!-- Analytics Visualization Container -->
+          <section
+            id="analytics-panel"
+            class="analytics-card"
+            aria-labelledby="analytics-heading"
+          >
+            <div class="panel-header">
+              <h3 id="analytics-heading" class="panel-title">
+                Live Operations Analytics
+              </h3>
+              <p class="panel-description">
+                Real-time distribution across visit statuses and triage severity
+                levels.
+              </p>
+            </div>
+            <div id="analytics-charts-container" class="analytics-grid">
+              <div id="status-chart-slot" class="chart-slot">
+                <span class="chart-placeholder-label"
+                  >Visit Lifecycle Distribution</span
+                >
+              </div>
+              <div id="severity-chart-slot" class="chart-slot">
+                <span class="chart-placeholder-label"
+                  >Triage Severity Breakdown</span
+                >
+              </div>
+            </div>
+          </section>
+        </section>
+      </div>
+    </main>
+
+    <!-- Live Audit Event Feed Drawer (GET /api/audit) -->
+    <div id="audit-drawer-backdrop" class="drawer-backdrop" hidden></div>
+    <aside
+      id="audit-drawer"
+      class="audit-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-drawer-title"
+      hidden
+    >
+      <div class="drawer-header">
+        <div>
+          <h2 id="audit-drawer-title" class="drawer-title">
+            Live Audit Event Feed
+          </h2>
+          <p class="drawer-subtitle">
+            Observer-driven immutable clinic activity stream
+          </p>
+        </div>
+        <button
+          type="button"
+          id="close-audit-btn"
+          class="btn-icon"
+          aria-label="Close Audit Drawer"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div id="audit-feed-list" class="audit-feed-list">
+        <div class="audit-item">
+          <div class="audit-item-header">
+            <span class="audit-event-tag">VISIT_CREATED</span>
+            <time class="audit-time">Just now</time>
+          </div>
+          <p class="audit-message">
+            Registered EMERGENCY visit #1 for Kareem El-Sayed (INSURANCE).
+          </p>
+        </div>
+        <div class="audit-item">
+          <div class="audit-item-header">
+            <span class="audit-event-tag">STATE_CHANGED</span>
+            <time class="audit-time">2m ago</time>
+          </div>
+          <p class="audit-message">
+            Visit #4 (Nourhan Zaki) transitioned from TRIAGED to
+            IN_CONSULTATION.
+          </p>
+        </div>
+        <div class="audit-item">
+          <div class="audit-item-header">
+            <span class="audit-event-tag">STRATEGY_SWITCHED</span>
+            <time class="audit-time">5m ago</time>
+          </div>
+          <p class="audit-message">
+            Queue prioritization strategy active: SEVERITY.
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Billing Breakdown Modal (baseFee, discount, insurerShare, netPayable) -->
+    <div id="billing-modal-backdrop" class="modal-backdrop" hidden></div>
+    <div
+      id="billing-modal"
+      class="billing-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="billing-modal-title"
+      hidden
+    >
+      <div class="modal-header">
+        <div>
+          <h2 id="billing-modal-title" class="modal-title">
+            Billing Strategy Breakdown
+          </h2>
+          <p id="billing-modal-subtitle" class="modal-subtitle">
+            Visit #1 · Kareem El-Sayed
+          </p>
+        </div>
+        <button
+          type="button"
+          id="close-billing-btn"
+          class="btn-icon"
+          aria-label="Close Billing Modal"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div id="billing-modal-body" class="modal-body">
+        <dl class="billing-breakdown-list">
+          <div class="billing-row">
+            <dt>Billing Tier</dt>
+            <dd id="billing-detail-tier">INSURANCE (20% Co-pay)</dd>
+          </div>
+          <div class="billing-row">
+            <dt>Base Consultation Fee</dt>
+            <dd id="billing-detail-base">500.00 EGP</dd>
+          </div>
+          <div class="billing-row billing-row-discount">
+            <dt>Syndicate Discount</dt>
+            <dd id="billing-detail-discount">0.00 EGP</dd>
+          </div>
+          <div class="billing-row billing-row-discount">
+            <dt>Insurer Share</dt>
+            <dd id="billing-detail-insurer">-400.00 EGP</dd>
+          </div>
+          <div class="billing-row billing-row-total">
+            <dt>Net Patient Payable</dt>
+            <dd id="billing-detail-net">100.00 EGP</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="modal-footer">
+        <button
+          type="button"
+          id="confirm-billing-close-btn"
+          class="btn btn-primary"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  </body>
+</html>
