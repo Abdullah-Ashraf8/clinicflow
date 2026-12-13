@@ -9,6 +9,13 @@
     "test": "jest --runInBand",
     "db:seed": "node prisma/seed.js"
   },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ],
+    "forceExit": true
+  },
   "prisma": {
     "seed": "node prisma/seed.js"
   },
