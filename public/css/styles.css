@@ -989,3 +989,36 @@ body {
     grid-template-columns: 1fr;
   }
 }
+/* ==========================================================================
+   Grouped Queue Section Dividers ("All" Tab Layout)
+   ========================================================================== */
+.queue-group-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.75rem;
+  margin-top: 0.35rem;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--brand-primary);
+  border-radius: var(--radius-sm);
+}
+
+.queue-group-header:first-child {
+  margin-top: 0;
+}
+
+.queue-group-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.queue-group-count {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
