@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Doctor {
+  id             Int            @id @default(autoincrement())
+  name           String
+  specialty      String
+  roomNumber     String
+  avgConsultMins Int            @default(15)
+  isAvailable    Boolean        @default(true)
+  visits         PatientVisit[]
+}
+
+model PatientVisit {
+  id           Int      @id @default(autoincrement())
+  patientName  String
+  nationalId   String
+  visitType    String   // "WALK_IN" | "SCHEDULED" | "EMERGENCY"
+  status       String   @default("SCHEDULED") // "SCHEDULED" | "CHECKED_IN" | "TRIAGED" | "IN_CONSULTATION" | "COMPLETED" | "CANCELLED"
+  severity     Int      @default(2) // 1..5
+  billingTier  String   @default("CASH") // "CASH" | "SYNDICATE" | "INSURANCE"
+  baseFee      Float
+  discount     Float    @default(0)
+  insurerShare Float    @default(0)
+  netPayable   Float
+  estimatedEta Int      @default(0)
+  doctorId     Int
+  doctor       Doctor   @relation(fields: [doctorId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  eventType String   // "VISIT_CREATED" | "STATE_CHANGED" | "STRATEGY_SWITCHED"
+  visitId   Int?
+  message   String
+  metadata  String?
+  createdAt DateTime @default(now())
+}
+
+model ClinicConfig {
+  id             Int      @id @default(1)
+  activeStrategy String   @default("SEVERITY") // "FIFO" | "SEVERITY" | "FAST_TRACK"
+  updatedAt      DateTime @updatedAt
+}
