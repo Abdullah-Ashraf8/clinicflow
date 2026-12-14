@@ -34,6 +34,11 @@
     },
     auditLogs: [],
     currentFilter: "ALL",
+    collapsedGroups: {
+      WAITING: false,
+      IN_CONSULTATION: false,
+      HISTORY: false,
+    },
     billingReceiptsByVisitId: new Map(),
     toastTimerId: null,
   };
@@ -259,10 +264,6 @@
     return Number(a.id) - Number(b.id);
   }
 
-  /**
-   * Ranks waiting visits according to the active QueueStrategy so cards
-   * visually reorder immediately upon strategy selection.
-   */
   function sortWaitingByStrategy(waitingVisits, strategy) {
     const list = [...waitingVisits];
 
@@ -291,7 +292,6 @@
       });
     }
 
-    // Default: SEVERITY (Highest severity first, then arrival order)
     return list.sort((a, b) => {
       const sevDiff = Number(b.severity || 0) - Number(a.severity || 0);
       if (sevDiff !== 0) return sevDiff;
@@ -395,6 +395,45 @@
     `;
   }
 
+  function buildCollapsibleSectionHtml({
+    groupKey,
+    title,
+    countText,
+    cardsHtml,
+  }) {
+    const isCollapsed = Boolean(state.collapsedGroups[groupKey]);
+    return `
+      <button
+        type="button"
+        class="queue-group-header ${isCollapsed ? "is-collapsed" : ""}"
+        data-toggle-group="${escapeHtml(groupKey)}"
+        aria-expanded="${!isCollapsed}"
+      >
+        <span class="queue-group-left">
+          <svg
+            class="queue-group-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M5 7.5L10 12.5L15 7.5"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="queue-group-title">${escapeHtml(title)}</span>
+        </span>
+        <span class="queue-group-count">${escapeHtml(countText)}</span>
+      </button>
+      ${isCollapsed ? "" : cardsHtml}
+    `;
+  }
+
   function renderQueueCards() {
     if (!dom.queueCardsGrid) return;
 
@@ -414,7 +453,6 @@
 
     const filter = state.currentFilter;
 
-    // Organized multi-section layout for "ALL" so active queue, exam rooms, and history never mix
     if (filter === "ALL") {
       if (state.visits.length === 0) {
         dom.queueCardsGrid.innerHTML = `
@@ -431,41 +469,49 @@
       const sections = [];
 
       if (waitingVisits.length > 0) {
-        sections.push(`
-          <div class="queue-group-header">
-            <span class="queue-group-title">Waiting Room Queue (${escapeHtml(state.activeStrategy)})</span>
-            <span class="queue-group-count">${waitingVisits.length} waiting</span>
-          </div>
-          ${waitingVisits.map((v, idx) => renderVisitCardHtml(v, idx + 1)).join("")}
-        `);
+        sections.push(
+          buildCollapsibleSectionHtml({
+            groupKey: "WAITING",
+            title: `Waiting Room Queue (${state.activeStrategy})`,
+            countText: `${waitingVisits.length} waiting`,
+            cardsHtml: waitingVisits
+              .map((v, idx) => renderVisitCardHtml(v, idx + 1))
+              .join(""),
+          }),
+        );
       }
 
       if (inConsultVisits.length > 0) {
-        sections.push(`
-          <div class="queue-group-header">
-            <span class="queue-group-title">Active Exam Rooms</span>
-            <span class="queue-group-count">${inConsultVisits.length} in consultation</span>
-          </div>
-          ${inConsultVisits.map((v) => renderVisitCardHtml(v)).join("")}
-        `);
+        sections.push(
+          buildCollapsibleSectionHtml({
+            groupKey: "IN_CONSULTATION",
+            title: "Active Exam Rooms",
+            countText: `${inConsultVisits.length} in consultation`,
+            cardsHtml: inConsultVisits
+              .map((v) => renderVisitCardHtml(v))
+              .join(""),
+          }),
+        );
       }
 
       const historyVisits = [...completedVisits, ...cancelledVisits];
       if (historyVisits.length > 0) {
-        sections.push(`
-          <div class="queue-group-header">
-            <span class="queue-group-title">Discharged &amp; Cancelled History</span>
-            <span class="queue-group-count">${historyVisits.length} archived</span>
-          </div>
-          ${historyVisits.map((v) => renderVisitCardHtml(v)).join("")}
-        `);
+        sections.push(
+          buildCollapsibleSectionHtml({
+            groupKey: "HISTORY",
+            title: "Discharged & Cancelled History",
+            countText: `${historyVisits.length} archived`,
+            cardsHtml: historyVisits
+              .map((v) => renderVisitCardHtml(v))
+              .join(""),
+          }),
+        );
       }
 
       dom.queueCardsGrid.innerHTML = sections.join("");
       return;
     }
 
-    // Filtered single-group views
     let targetList = [];
     if (filter === "WAITING") targetList = waitingVisits;
     else if (filter === "IN_CONSULTATION") targetList = inConsultVisits;
@@ -746,6 +792,20 @@
   }
 
   async function handleCardActionClick(event) {
+    // Handle section header expand/collapse toggle
+    const groupHeaderBtn = event.target.closest("[data-toggle-group]");
+    if (groupHeaderBtn) {
+      const groupKey = groupHeaderBtn.dataset.toggleGroup;
+      if (
+        groupKey &&
+        Object.prototype.hasOwnProperty.call(state.collapsedGroups, groupKey)
+      ) {
+        state.collapsedGroups[groupKey] = !state.collapsedGroups[groupKey];
+        renderQueueCards();
+      }
+      return;
+    }
+
     const actionBtn = event.target.closest("[data-action]");
     if (!actionBtn) return;
 
@@ -836,6 +896,11 @@
       const result = await global.ClinicAPI.resetDemo();
       state.billingReceiptsByVisitId.clear();
       state.currentFilter = "ALL";
+      state.collapsedGroups = {
+        WAITING: false,
+        IN_CONSULTATION: false,
+        HISTORY: false,
+      };
 
       if (dom.queueFilters) {
         dom.queueFilters.querySelectorAll(".filter-tab").forEach((tab) => {

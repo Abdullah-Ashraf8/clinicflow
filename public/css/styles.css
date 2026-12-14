@@ -990,23 +990,51 @@ body {
   }
 }
 /* ==========================================================================
-   Grouped Queue Section Dividers ("All" Tab Layout)
+   Collapsible Queue Section Dividers ("All" Tab Layout)
    ========================================================================== */
 .queue-group-header {
   grid-column: 1 / -1;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.45rem 0.75rem;
+  padding: 0.55rem 0.85rem;
   margin-top: 0.35rem;
+  font-family: inherit;
+  text-align: left;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-color);
   border-left: 4px solid var(--brand-primary);
   border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .queue-group-header:first-child {
   margin-top: 0;
+}
+
+.queue-group-header:hover {
+  background-color: #f1f5f9;
+  border-color: var(--border-strong);
+}
+
+.queue-group-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.queue-group-chevron {
+  color: var(--brand-primary);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.queue-group-header.is-collapsed .queue-group-chevron {
+  transform: rotate(-90deg);
 }
 
 .queue-group-title {
